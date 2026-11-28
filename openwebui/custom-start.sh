@@ -1,6 +1,13 @@
 #!/bin/bash
 set -eu
 
+patch_marker=/app/build/.pablo-custom-start-patch
+patch_fingerprint=$(sha256sum "$0" | cut -d ' ' -f 1)
+
+if [ -f "$patch_marker" ] && [ "$(cat "$patch_marker")" = "$patch_fingerprint" ]; then
+    exec bash start.sh
+fi
+
 env_file=/app/backend/open_webui/env.py
 
 if grep -Fq "    WEBUI_NAME += ' (Open WebUI)'" "$env_file"; then
@@ -11,17 +18,51 @@ elif grep -Fq "WEBUI_NAME += ' (Open WebUI)'" "$env_file"; then
 fi
 
 nodes_dir=/app/build/_app/immutable/nodes
-logo_bundle=$(grep -rl --include='*.js' -E 'id="logo" crossorigin="anonymous" class=" w-(6 rounded-full|36|72)"' "$nodes_dir" || true)
+logo_bundle=$(
+    {
+        grep -rl --include='*.js' -F 'id="logo" crossorigin="anonymous" src="/static/favicon.png"' "$nodes_dir" || true
+        grep -rl --include='*.js' -F 'id="logo" crossorigin="anonymous" src="/static/pablo-logo.png"' "$nodes_dir" || true
+    } | sort -u
+)
 
 if [ -z "$logo_bundle" ] || [ "$(printf '%s\n' "$logo_bundle" | wc -l)" -ne 1 ]; then
     echo "Could not find the expected auth logo element in $nodes_dir" >&2
     exit 1
 fi
 
-sed -i \
-    -e 's/class=" w-6 rounded-full"/class=" w-72"/' \
-    -e 's/class=" w-36"/class=" w-72"/' \
-    "$logo_bundle"
+python3 - "$logo_bundle" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+bundle = Path(sys.argv[1])
+content = bundle.read_text()
+pattern = re.compile(
+    r'<img id="logo" crossorigin="anonymous"(?: src="/static/(?:favicon|pablo-logo)\.png")? class="[^"]*" alt=""'
+)
+matches = list(pattern.finditer(content))
+
+if len(matches) != 1:
+    raise SystemExit("Could not find the expected login logo source")
+
+tag = matches[0].group()
+tag = re.sub(r' src="/static/(?:favicon|pablo-logo)\.png"', '', tag)
+tag = tag.replace(
+    '<img id="logo" crossorigin="anonymous"',
+    '<img id="logo" crossorigin="anonymous" src="/static/pablo-logo.png"',
+)
+tag = re.sub(r'class="[^"]*"', 'class="w-72 h-auto"', tag)
+content = content[:matches[0].start()] + tag + content[matches[0].end():]
+
+favicon_binding = 'G(Z,"src",`${ie}/static/favicon.png`)'
+wordmark_binding = 'G(Z,"src",`${ie}/static/pablo-logo.png`)'
+if content.count(favicon_binding) == 1:
+    content = content.replace(favicon_binding, wordmark_binding, 1)
+elif content.count(wordmark_binding) != 1:
+    raise SystemExit("Could not find the expected sign-in logo source binding")
+
+bundle.write_text(content)
+PY
 
 if ! grep -R -q -F '.w-72{width:' /app/build/_app/immutable/assets; then
     echo "Could not find the 288px width utility in the frontend CSS" >&2
@@ -79,5 +120,7 @@ if content.count(model_name_binding) == 1:
 elif product_name not in content:
     raise SystemExit("Could not find the expected response model-name binding")
 PY
+
+printf '%s\n' "$patch_fingerprint" > "$patch_marker"
 
 exec bash start.sh

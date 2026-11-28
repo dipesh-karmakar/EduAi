@@ -143,8 +143,20 @@ async def run(job, parts, config):
         return
     if job['images']:
         yield 'status', 'Reading your picture...'
-        question = await _timed(
+        image_observations = await _timed(
             job, timings, 'image_read', llm.read_picture(job['images'], job['text'])
+        )
+        if 'bengali' in parts:
+            image_observations = await _timed(
+                job,
+                timings,
+                'bengali_ocr',
+                parts['bengali'].enrich(job['images'], image_observations),
+            )
+        question = (
+            'Student request: ' + (job['text'].strip() or '[No text was provided.]')
+            + '\n\nRelevant content from the uploaded image:\n'
+            + image_observations
         )
     if 'retriever' in parts:
         yield 'status', 'Looking in the textbooks...'
@@ -164,7 +176,7 @@ async def run(job, parts, config):
     draft = await _timed(job, timings, 'answer', llm.answer(question, style, evidence))
     # 4: search the internet, only if needed
     weak = (not draft['confident']) or plan['needs_current_facts']
-    if weak and 'websearch' in parts:
+    if weak and 'websearch' in parts and (not job['images'] or plan['needs_current_facts']):
         yield 'status', 'Searching the web...'
         found = await _timed(job, timings, 'web_search', safe(parts['websearch'].search(question), []))
         if found:

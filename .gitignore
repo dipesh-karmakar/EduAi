@@ -29,6 +29,7 @@ secret.key
 
 # Model files
 *.gguf
+/models/
 
 # Open WebUI
 data/openwebui/cache/

@@ -36,10 +36,16 @@ class FakeRetriever:
 
 
 class FakeImageQuestionLLM(FakeLLM):
+    def __init__(self):
+        self.read_request = None
+        self.questions = []
+
     async def read_picture(self, images, text):
-        return 'Explain this picture.'
+        self.read_request = text
+        return 'Transcribed text from the image.'
 
     async def plan(self, question):
+        self.questions.append(question)
         return {
             'subject': 'science',
             'wants_picture': True,
@@ -47,10 +53,29 @@ class FakeImageQuestionLLM(FakeLLM):
         }
 
     async def answer(self, question, style, evidence):
+        self.questions.append(question)
         return {'answer': 'This picture shows a plant.', 'confident': True, 'needs_picture': True}
 
     async def with_gpu_released(self, operation):
         return await operation
+
+
+class FakeBengaliProcessor:
+    def __init__(self):
+        self.calls = []
+
+    async def enrich(self, images, observations):
+        self.calls.append((images, observations))
+        return 'Bengali OCR transcript and translation.'
+
+
+class FakeWebSearch:
+    def __init__(self):
+        self.calls = []
+
+    async def search(self, question):
+        self.calls.append(question)
+        return [{'source': 'unrelated', 'text': 'unrelated result'}]
 
 
 class FakeImageGen:
@@ -80,6 +105,47 @@ class PipelineSubjectRoutingTests(unittest.IsolatedAsyncioTestCase):
 
 
 class PipelineUploadedImageTests(unittest.IsolatedAsyncioTestCase):
+    async def test_preserves_student_request_with_transcribed_image_content(self):
+        llm = FakeImageQuestionLLM()
+        request = 'Explain every line of this poem.'
+        job = {'text': request, 'images': ['uploaded-image'], 'level': 'class-4-5'}
+        config = {'levels': {'class-4-5': 'Use simple words.'}}
+
+        async for _ in run(job, {'llm': llm}, config):
+            pass
+
+        self.assertEqual(llm.read_request, request)
+        self.assertEqual(len(llm.questions), 2)
+        for question in llm.questions:
+            self.assertIn(request, question)
+            self.assertIn('Transcribed text from the image.', question)
+
+    async def test_runs_bengali_ocr_before_planning_and_answering(self):
+        llm = FakeImageQuestionLLM()
+        bengali = FakeBengaliProcessor()
+        images = ['uploaded-image']
+        job = {'text': 'Explain every line.', 'images': images, 'level': 'class-4-5'}
+        config = {'levels': {'class-4-5': 'Use simple words.'}}
+
+        async for _ in run(job, {'llm': llm, 'bengali': bengali}, config):
+            pass
+
+        self.assertEqual(bengali.calls, [(images, 'Transcribed text from the image.')])
+        for question in llm.questions:
+            self.assertIn('Bengali OCR transcript and translation.', question)
+
+    async def test_does_not_web_search_uncertain_image_analysis(self):
+        websearch = FakeWebSearch()
+        llm = FakeImageQuestionLLM()
+        llm.answer = async_uncertain_answer
+        job = {'text': 'Explain this picture.', 'images': ['uploaded-image'], 'level': 'class-4-5'}
+        config = {'levels': {'class-4-5': 'Use simple words.'}}
+
+        events = [event async for event in run(job, {'llm': llm, 'websearch': websearch}, config)]
+
+        self.assertEqual(websearch.calls, [])
+        self.assertFalse(any('Searching the web' in value for kind, value in events if kind == 'status'))
+
     async def test_explaining_uploaded_image_does_not_generate_another_image(self):
         imagegen = FakeImageGen()
         job = {'text': 'Explain this picture', 'images': ['uploaded-image'], 'level': 'class-9-12'}
@@ -90,6 +156,10 @@ class PipelineUploadedImageTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(imagegen.prompts, [])
         self.assertFalse(any(value == 'Drawing a picture...' for kind, value in events if kind == 'status'))
+
+
+async def async_uncertain_answer(question, style, evidence):
+    return {'answer': 'I am unsure.', 'confident': False, 'needs_picture': False}
 
 
 class PictureGenerationDecisionTests(unittest.TestCase):

@@ -8,3 +8,8 @@ simpleeval
 textstat
 pypdf
 requests
+easyocr==1.7.2
+sentencepiece==0.2.3
+transformers==4.48.3
+torch==2.15.0+cpu
+torchvision==0.29.2+cpu

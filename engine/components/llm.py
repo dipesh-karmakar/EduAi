@@ -66,11 +66,19 @@ class LLM:
         parts = [
             {
                 'type': 'text',
-                'text': 'Write out the exact question in this picture as plain text, with all numbers, options and diagram labels. Say which part is unclear. ' + text,
+                'text': (
+                    'Inspect the uploaded image and report only observations needed to answer the user. '
+                    'Transcribe all readable printed text exactly in its original language and script, '
+                    'preserving line breaks, stanza breaks, punctuation, headings, and ordering. '
+                    'For diagrams, describe relevant labels and visual relationships. '
+                    'Do not translate, summarize, guess unclear words, or answer the user. '
+                    'Mark unreadable parts as [unclear].\n\n'
+                    'User request (context only): ' + text
+                ),
             }
         ]
         parts += [{'type': 'image_url', 'image_url': {'url': url}} for url in images]
-        return await self.complete([{'role': 'user', 'content': parts}], temperature=0, max_tokens=600)
+        return await self.complete([{'role': 'user', 'content': parts}], temperature=0, max_tokens=1200)
 
     async def plan(self, question):
         schema = {
@@ -105,6 +113,9 @@ class LLM:
         system = (
             'You are a patient, accurate tutor. Be correct first and simple second. '
             + style
+            + ' Follow the full scope and format requested by the student; do not omit requested items to meet a brevity target. '
+            + 'For line-by-line requests, address each line separately in simple terms. '
+            + 'When image evidence includes OCR and machine translation, treat both as fallible and keep each original line paired with its translation. If a translation is nonsensical or uncertain, do not infer a meaning; say that the line cannot be reliably explained and ask for corrected text instead of guessing. '
             + ' Use the numbered sources when they help and cite them like [1]. '
             + 'If the sources do not contain the answer and you are not sure, set confident to false. '
             + 'Set needs_picture to true only if the student explicitly requested a new picture or diagram, and then write picture_prompt. '

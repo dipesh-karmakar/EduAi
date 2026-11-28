@@ -454,6 +454,45 @@ Requests an illustration from ComfyUI if needed
 Recomputes maths (simpleeval), checks claims against sources, and checks reading level (textstat) before replying.
 ```
 
+For Bengali text in uploaded images, the engine uses EasyOCR with a text-region crop/upscale pass and the BanglaT5 Bengali-to-English model before generating the explanation. OCR is still approximate, and the translator may misread literary Bengali, idioms, and wordplay. Treat its English output as unverified: unclear or nonsensical lines should be flagged rather than guessed. For accurate explanations, provide a corrected Bengali transcription when the model cannot read a line reliably.
+
+#### Bengali OCR model setup
+
+The Bengali OCR processor is enabled in `engine/config.yaml`. Its Python dependencies (EasyOCR, CPU PyTorch, Transformers, and SentencePiece) are installed when the engine image is built. Docker Compose mounts `./models/eduai-vision` into the engine and sets `EDUAI_MODEL_CACHE`, so model files persist on the host. The cache has this layout:
+
+```text
+models/eduai-vision/
+├── easyocr/
+│   ├── bengali.pth
+│   └── craft_mlt_25k.pth
+└── huggingface/
+    └── models--csebuetnlp--banglat5_nmt_bn_en/
+        ├── blobs/
+        ├── refs/
+        └── snapshots/
+```
+
+`easyocr/` holds EasyOCR's Bengali recognition and text-detection weights. `huggingface/` is Transformers' standard BanglaT5 cache; its `blobs/`, `refs/`, and `snapshots/` folders are managed by Hugging Face. Do not manually move or rename files inside that cache.
+
+1. From the repository root, build and start the engine:
+   ```bash
+   docker compose -f containers/docker-compose.yml up -d --build engine
+   ```
+2. Upload a Bengali image. On the first Bengali image request, EasyOCR and BanglaT5 weights download automatically into `./models/eduai-vision`; internet access is required. No separate `hf download` command is needed. The current cache uses about 2.2 GB.
+3. Check the cache size and engine logs:
+   ```bash
+   du -sh ./models/eduai-vision
+   docker compose -f containers/docker-compose.yml logs --tail=100 engine
+   ```
+
+BanglaT5 is licensed CC-BY-NC-SA 4.0, so this configuration is for noncommercial use only.
+
+#### Model storage and cleanup
+
+The top-level `./models` directory contains local runtime weights, not source code. It includes the chat/vision model (`qwen3-vl-8b`), deep model (`qwen3-14b`), small/free model (`qwen3-0.6b`), embeddings (`bge-m3`), image-generation assets (`comfyui`), and Bengali OCR/translation cache (`eduai-vision`). The first five are referenced by `infer/models.json` or ComfyUI; deleting them can disable those features. `./models` is excluded from Git because these model files are large and must not be committed.
+
+The Bengali cache can be regenerated, but deleting `./models/eduai-vision` means the next Bengali image request must download about 2.2 GB again. The small Hugging Face `.cache` metadata folders do not meaningfully reduce disk use if removed. Before deleting other model folders, check their references in `infer/models.json` and the ComfyUI workflows.
+
 ### 16. Create engine/requirements.txt
 ```bash
 fastapi
@@ -466,6 +505,11 @@ simpleeval
 textstat
 pypdf
 requests
+easyocr==1.7.2
+sentencepiece==0.2.3
+transformers==4.48.3
+torch==2.15.0+cpu
+torchvision==0.29.2+cpu
 ```
 
 Create engine/Dockerfile
@@ -475,6 +519,8 @@ FROM python:3.12-slim
 WORKDIR /app
 
 COPY requirements.txt .
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
+    torch==2.15.0+cpu torchvision==0.29.2+cpu
 RUN pip install --no-cache-dir -r requirements.txt
 
 EXPOSE 9000
