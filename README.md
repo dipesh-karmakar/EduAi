@@ -7,6 +7,13 @@ It runs locally without relying on paid cloud AI APIs.
 
 The assistant API is assembled from independently configured components in `engine/components`; `engine/pipeline.py` coordinates them. The engine includes up to six recent conversation messages (capped at 6,000 characters) and retrieves up to three relevant completed turns from the signed-in user's other saved chats (capped at 3,000 characters) so follow-up questions can use session context. Saved-chat search is lexical, bounded, and read-only; without a forwarded user ID it is skipped. Answer generation allows up to 1,800 output tokens and is prompted to address every requested subpart without adding irrelevant detail. The FastAPI lifespan loads configuration and components at startup and closes their HTTP/database clients during shutdown. Request-stage timings are logged so performance work can target measured bottlenecks instead of adding speculative concurrency to the shared inference server.
 
+<img width="1797" height="865" alt="Screenshot from 2026-11-29 22-26-41" src="https://github.com/user-attachments/assets/6bd70778-702b-481d-81a8-998f99b044a3" />
+<img width="1797" height="865" alt="Screenshot from 2026-11-29 22-27-14" src="https://github.com/user-attachments/assets/f98de723-0e0b-4c6d-ad1f-57a84d039803" />
+<img width="1797" height="865" alt="Screenshot from 2026-11-29 22-28-14" src="https://github.com/user-attachments/assets/1e17f88e-d51e-4164-9f00-d141868d8f01" />
+<img width="1797" height="865" alt="Screenshot from 2026-11-29 22-28-51" src="https://github.com/user-attachments/assets/9a81e082-1093-49be-a0e2-3ab6d3f06bff" />
+<img width="1797" height="865" alt="Screenshot from 2026-11-29 22-30-38" src="https://github.com/user-attachments/assets/7ce23474-6aee-4fad-a1ec-f198971568e3" />
+<img width="1797" height="865" alt="Screenshot from 2026-11-29 22-35-25" src="https://github.com/user-attachments/assets/89af60d1-d8d3-4891-b445-175146a265c1" />
+
 ## A. Git Setup (Git Wiki – Initial Setup & Daily Synchronization)
 
 Prerequisites (Existing setup of the auther)
