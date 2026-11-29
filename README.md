@@ -5,7 +5,7 @@ It runs completely locally on a single mid-range PC (specifically tuned for Ubun
 
 ## Architecture
 
-The tutoring API is assembled from independently configured components in `engine/components`; `engine/pipeline.py` coordinates them. The engine includes up to six recent user/tutor messages (capped at 6,000 characters) so follow-up questions can use conversation context. The FastAPI lifespan loads configuration and components at startup and closes their HTTP/database clients during shutdown. Request-stage timings are logged so performance work can target measured bottlenecks instead of adding speculative concurrency to the shared inference server.
+The tutoring API is assembled from independently configured components in `engine/components`; `engine/pipeline.py` coordinates them. The engine includes up to six recent user/tutor messages (capped at 6,000 characters) and retrieves up to three relevant completed turns from the signed-in user's other saved chats (capped at 3,000 characters) so follow-up questions can use session context. Saved-chat search is lexical, bounded, and read-only; without a forwarded user ID it is skipped. The FastAPI lifespan loads configuration and components at startup and closes their HTTP/database clients during shutdown. Request-stage timings are logged so performance work can target measured bottlenecks instead of adding speculative concurrency to the shared inference server.
 
 ## A. Git Setup (Git Wiki – Initial Setup & Daily Synchronization)
 

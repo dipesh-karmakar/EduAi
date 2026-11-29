@@ -3,6 +3,7 @@
 # Modifications:
 # - 433859a: Added unit tests for the retriever and pipeline.
 # - Uncommitted: Added subject-routing and unwanted-image regression coverage.
+# - Uncommitted: Added saved-chat context propagation coverage.
 
 import sys
 import unittest
@@ -33,6 +34,15 @@ class FakeRetriever:
     async def search(self, *args):
         self.args = args
         return []
+
+
+class FakeMemory:
+    def __init__(self):
+        self.args = None
+
+    async def search(self, user_id, current_chat_id, query):
+        self.args = (user_id, current_chat_id, query)
+        return ['Student: Who is CR7?\nTutor: CR7 is Cristiano Ronaldo.']
 
 
 class FakeContextLLM(FakeLLM):
@@ -140,6 +150,33 @@ class PipelineSubjectRoutingTests(unittest.IsolatedAsyncioTestCase):
         ):
             self.assertIn('CR7 is Cristiano Ronaldo.', contextual_question)
             self.assertIn(latest_question, contextual_question)
+
+    async def test_includes_private_saved_chat_context_and_excludes_active_chat(self):
+        llm = FakeContextLLM()
+        retriever = FakeRetriever()
+        memory = FakeMemory()
+        latest_question = 'How many goals did he score?'
+        history = ['Student: Who is CR7?']
+        job = {
+            'text': latest_question,
+            'history': history,
+            'images': [],
+            'level': 'class-9-12',
+            'user_id': 'user-123',
+            'chat_id': 'current-chat',
+        }
+        config = {'levels': {'class-9-12': 'Use suitable detail.'}}
+
+        async for _ in run(job, {'llm': llm, 'retriever': retriever, 'memory': memory}, config):
+            pass
+
+        self.assertEqual(memory.args, (
+            'user-123',
+            'current-chat',
+            'Student: Who is CR7?\nHow many goals did he score?',
+        ))
+        self.assertIn('Related saved-chat context', llm.planning_questions[0])
+        self.assertIn('Cristiano Ronaldo', retriever.args[0])
 
 
 class PipelineUploadedImageTests(unittest.IsolatedAsyncioTestCase):

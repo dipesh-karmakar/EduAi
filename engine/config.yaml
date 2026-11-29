@@ -49,4 +49,10 @@ components:
     enabled: true
     max_rounds: 1
     samples: 0
+  memory:
+    enabled: true
+    database_path: /openwebui-data/webui.db
+    max_messages: 5000
+    max_results: 3
+    max_context_chars: 3000
 

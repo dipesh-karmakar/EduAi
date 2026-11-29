@@ -4,6 +4,7 @@
 # - 7de329d: Added explicit streaming and non-streaming service errors.
 # - f9dc837: Added the initial FastAPI engine endpoints.
 # - Uncommitted: Preserves recent conversation turns for follow-up questions.
+# - Uncommitted: Forwards authenticated user and chat IDs for private saved-chat lookup.
 
 from contextlib import asynccontextmanager
 import json
@@ -137,6 +138,8 @@ async def chat(request: Request):
         'text': text,
         'images': images,
         'history': history,
+        'user_id': request.headers.get('x-openwebui-user-id'),
+        'chat_id': body.get('chat_id') or request.headers.get('x-openwebui-chat-id'),
         'level': level,
     }
 

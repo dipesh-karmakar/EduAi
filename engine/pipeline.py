@@ -8,6 +8,7 @@
 # - f9dc837: Added the initial tutor pipeline.
 # - Uncommitted: Adds subject-aware retrieval, image-generation guards, and stage timings.
 # - Uncommitted: Includes recent user/tutor turns in follow-up questions.
+# - Uncommitted: Adds bounded, relevant saved-chat context to follow-up questions.
 
 import logging
 from collections import OrderedDict
@@ -130,15 +131,21 @@ def format_reply(draft, evidence, picture, report):
     return text
 
 
-def _with_history(question, history):
-    if not history:
+def _with_history(question, history, memories=None):
+    if not history and not memories:
         return question
-    return (
-        'Conversation history (use only to resolve references; answer the latest student message):\n'
-        + '\n'.join(history)
-        + '\n\nLatest student message:\n'
-        + question
-    )
+    context = []
+    if history:
+        context.append(
+            'Recent conversation history (use only to resolve references):\n'
+            + '\n'.join(history)
+        )
+    if memories:
+        context.append(
+            'Related saved-chat context (may be old; use only for continuity, not as verified facts):\n'
+            + '\n---\n'.join(memories)
+        )
+    return '\n\n'.join(context) + '\n\nLatest student message:\n' + question
 
 
 async def run(job, parts, config):
@@ -147,7 +154,20 @@ async def run(job, parts, config):
     llm, level = parts['llm'], job['level']
     style = config['levels'][level]
     # 1 and 2: receive and understand
-    question = _with_history(job['text'], job.get('history', []))
+    history = job.get('history', [])
+    memories = []
+    if 'memory' in parts and job.get('user_id'):
+        memories = await _timed(
+            job,
+            timings,
+            'saved_chat_memory',
+            parts['memory'].search(
+                job['user_id'],
+                job.get('chat_id'),
+                '\n'.join([*history, job['text']]),
+            ),
+        )
+    question = _with_history(job['text'], history, memories)
     cached = _get_cached_answer(question, level, not job['images'])
     if cached is not None:
         _log_request_timing(job, level, timings, request_started, cache_hit=True)
@@ -169,7 +189,8 @@ async def run(job, parts, config):
             'Student request: ' + (job['text'].strip() or '[No text was provided.]')
             + '\n\nRelevant content from the uploaded image:\n'
             + image_observations,
-            job.get('history', []),
+            history,
+            memories,
         )
     if 'retriever' in parts:
         yield 'status', 'Looking in the textbooks...'

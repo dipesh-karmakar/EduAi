@@ -4,6 +4,7 @@
 # - f9dc837: Added the initial multi-service application setup.
 # - 130fab8: Added inference and image-generation services.
 # - a25ef17: Added the initial project deployment configuration.
+# - Uncommitted: Forwards user identity and mounts the chat database read-only.
 
 name: eduai
 
@@ -52,6 +53,7 @@ services:
       - WEBUI_NAME=Pablo1.9.8.2
       - OPENAI_API_KEY=sk-local
       - WEBUI_SECRET_KEY_FILE=/app/backend/data/.webui_secret_key
+      - ENABLE_FORWARD_USER_INFO_HEADERS=true
       - ENABLE_TITLE_GENERATION=false
       - ENABLE_TAGS_GENERATION=false
       - ENABLE_AUTOCOMPLETE_GENERATION=false
@@ -96,6 +98,9 @@ services:
       - ../engine:/app
       - ../workflows:/app/workflows:ro
       - ../models/eduai-vision:/app/models/eduai-vision
+      - ../data/openwebui/webui.db:/openwebui-data/webui.db:ro
+      - ../data/openwebui/webui.db-wal:/openwebui-data/webui.db-wal:ro
+      - ../data/openwebui/webui.db-shm:/openwebui-data/webui.db-shm:ro
     environment:
       - EDUAI_MODEL_CACHE=/app/models/eduai-vision
     ports:
