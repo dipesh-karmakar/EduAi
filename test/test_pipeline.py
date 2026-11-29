@@ -35,6 +35,20 @@ class FakeRetriever:
         return []
 
 
+class FakeContextLLM(FakeLLM):
+    def __init__(self):
+        self.planning_questions = []
+        self.answer_questions = []
+
+    async def plan(self, question):
+        self.planning_questions.append(question)
+        return await super().plan(question)
+
+    async def answer(self, question, style, evidence):
+        self.answer_questions.append(question)
+        return await super().answer(question, style, evidence)
+
+
 class FakeImageQuestionLLM(FakeLLM):
     def __init__(self):
         self.read_request = None
@@ -102,6 +116,30 @@ class PipelineSubjectRoutingTests(unittest.IsolatedAsyncioTestCase):
             retriever.args,
             ('Test subject routing for physics', 'class-9-12', 'physics'),
         )
+
+    async def test_passes_recent_history_to_planner_retriever_and_answerer(self):
+        llm = FakeContextLLM()
+        retriever = FakeRetriever()
+        latest_question = 'How many goals did he score?'
+        history = ['Student: Who is CR7?', 'Tutor: CR7 is Cristiano Ronaldo.']
+        job = {
+            'text': latest_question,
+            'history': history,
+            'images': [],
+            'level': 'class-9-12',
+        }
+        config = {'levels': {'class-9-12': 'Use suitable detail.'}}
+
+        async for _ in run(job, {'llm': llm, 'retriever': retriever}, config):
+            pass
+
+        for contextual_question in (
+            llm.planning_questions[0],
+            retriever.args[0],
+            llm.answer_questions[0],
+        ):
+            self.assertIn('CR7 is Cristiano Ronaldo.', contextual_question)
+            self.assertIn(latest_question, contextual_question)
 
 
 class PipelineUploadedImageTests(unittest.IsolatedAsyncioTestCase):

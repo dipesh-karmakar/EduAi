@@ -53,6 +53,9 @@ class WebSearch:
             self._search_cache.popitem(last=False)
         return found
 
+    async def close(self):
+        await self.http.aclose()
+
 
 def build(config, parts):
     return WebSearch(config)

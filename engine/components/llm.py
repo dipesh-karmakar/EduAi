@@ -3,6 +3,7 @@
 # Modifications:
 # - 7de329d: Serialized inference and added image-generation prompt guidance.
 # - f9dc837: Added the initial language-model component.
+# - Uncommitted: Clarifies how the tutor should use prior turns in follow-ups.
 
 import asyncio
 import json
@@ -90,7 +91,12 @@ class LLM:
             },
             'required': ['subject', 'wants_picture', 'needs_current_facts'],
         }
-        system = 'Classify the student question. wants_picture is true only if the student asks for a picture, drawing or diagram. needs_current_facts is true if the answer depends on recent events, news, prices or dates.'
+        system = (
+            'Classify the latest student message. If earlier conversation is included, use it only '
+            'to resolve references in that message. wants_picture is true only if the latest message '
+            'asks for a picture, drawing or diagram. needs_current_facts is true if the answer depends '
+            'on recent events, news, prices or dates.'
+        )
         out = await self.ask_json(system, question, schema, temperature=0, max_tokens=150)
         out.setdefault('subject', '')
         out.setdefault('wants_picture', False)
@@ -113,6 +119,7 @@ class LLM:
         system = (
             'You are a patient, accurate tutor. Be correct first and simple second. '
             + style
+            + ' If conversation history is included, use it to resolve references and answer only the latest student message. '
             + ' Follow the full scope and format requested by the student; do not omit requested items to meet a brevity target. '
             + 'For line-by-line requests, address each line separately in simple terms. '
             + 'When image evidence includes OCR and machine translation, treat both as fallible and keep each original line paired with its translation. If a translation is nonsensical or uncertain, do not infer a meaning; say that the line cannot be reliably explained and ask for corrected text instead of guessing. '
@@ -155,6 +162,9 @@ class LLM:
                 max_tokens=1,
             )
             return await operation
+
+    async def close(self):
+        await self.http.aclose()
 
 
 def build(config, parts):

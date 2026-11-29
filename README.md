@@ -3,6 +3,10 @@
 This app is a self-hosted, open-source AI tutor designed to answer educational questions for students.
 It runs completely locally on a single mid-range PC (specifically tuned for Ubuntu 24.04 with an NVIDIA RTX 3060 12 GB GPU) without relying on paid cloud AI APIs like ChatGPT or Claude.
 
+## Architecture
+
+The tutoring API is assembled from independently configured components in `engine/components`; `engine/pipeline.py` coordinates them. The engine includes up to six recent user/tutor messages (capped at 6,000 characters) so follow-up questions can use conversation context. The FastAPI lifespan loads configuration and components at startup and closes their HTTP/database clients during shutdown. Request-stage timings are logged so performance work can target measured bottlenecks instead of adding speculative concurrency to the shared inference server.
+
 ## A. Git Setup (Git Wiki – Initial Setup & Daily Synchronization)
 
 Prerequisites (Existing setup of the auther)

@@ -75,6 +75,10 @@ class Retriever:
             if h.score >= self.min_score
         ]
 
+    async def close(self):
+        await self.http.aclose()
+        await self.qdrant.close()
+
 
 def build(config, parts):
     return Retriever(config, parts)

@@ -43,6 +43,8 @@ components:
     prompt_node: '41'
     seed_node: '31'
     seed_field: seed
+    minimum_free_vram_mb: 7168
+    memory_release_timeout_seconds: 60
   verifier:
     enabled: true
     max_rounds: 1

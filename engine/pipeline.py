@@ -7,6 +7,7 @@
 # - 3898fb9: Optimized pipeline concurrency and added request timeouts.
 # - f9dc837: Added the initial tutor pipeline.
 # - Uncommitted: Adds subject-aware retrieval, image-generation guards, and stage timings.
+# - Uncommitted: Includes recent user/tutor turns in follow-up questions.
 
 import logging
 from collections import OrderedDict
@@ -129,13 +130,24 @@ def format_reply(draft, evidence, picture, report):
     return text
 
 
+def _with_history(question, history):
+    if not history:
+        return question
+    return (
+        'Conversation history (use only to resolve references; answer the latest student message):\n'
+        + '\n'.join(history)
+        + '\n\nLatest student message:\n'
+        + question
+    )
+
+
 async def run(job, parts, config):
     request_started = time.perf_counter()
     timings = {}
     llm, level = parts['llm'], job['level']
     style = config['levels'][level]
     # 1 and 2: receive and understand
-    question = job['text']
+    question = _with_history(job['text'], job.get('history', []))
     cached = _get_cached_answer(question, level, not job['images'])
     if cached is not None:
         _log_request_timing(job, level, timings, request_started, cache_hit=True)
@@ -153,10 +165,11 @@ async def run(job, parts, config):
                 'bengali_ocr',
                 parts['bengali'].enrich(job['images'], image_observations),
             )
-        question = (
+        question = _with_history(
             'Student request: ' + (job['text'].strip() or '[No text was provided.]')
             + '\n\nRelevant content from the uploaded image:\n'
-            + image_observations
+            + image_observations,
+            job.get('history', []),
         )
     if 'retriever' in parts:
         yield 'status', 'Looking in the textbooks...'
