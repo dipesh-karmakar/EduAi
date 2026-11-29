@@ -51,7 +51,7 @@ tag = tag.replace(
     '<img id="logo" crossorigin="anonymous"',
     '<img id="logo" crossorigin="anonymous" src="/static/pablo-logo.png"',
 )
-tag = re.sub(r'class="[^"]*"', 'class="w-72 h-auto"', tag)
+tag = re.sub(r'class="[^"]*"', 'class="w-32 h-auto"', tag)
 content = content[:matches[0].start()] + tag + content[matches[0].end():]
 
 favicon_binding = 'G(Z,"src",`${ie}/static/favicon.png`)'
@@ -84,20 +84,25 @@ from pathlib import Path
 bundle = Path(sys.argv[1])
 content = bundle.read_text()
 model_name_binding = 'T(yr,e(Qe))'
-product_name = 'T(yr,"Pablo1.9.8.2")'
+product_name = 'T(yr,"Project Assistant")'
+previous_product_name = 'T(yr,"Automotive Project Assistant")'
 
 if content.count(model_name_binding) == 1:
     bundle.write_text(content.replace(model_name_binding, product_name, 1))
+elif content.count(previous_product_name) == 1:
+    bundle.write_text(content.replace(previous_product_name, product_name, 1))
 elif product_name not in content:
     raise SystemExit("Could not find the expected model heading text binding")
 PY
 
 response_name_binding='v(X,e(Te)?ia(e(Te),r().language):e(n).modelName||e(n).model)'
-response_product_binding='v(X,"Pablo1.9.8.2")'
+response_product_binding='v(X,"Project Assistant")'
+previous_response_product_binding='v(X,"Automotive Project Assistant")'
 response_bundle=$(
     {
         grep -rl --include='*.js' -F "$response_name_binding" "$chunks_dir" || true
         grep -rl --include='*.js' -F "$response_product_binding" "$chunks_dir" || true
+        grep -rl --include='*.js' -F "$previous_response_product_binding" "$chunks_dir" || true
     } | sort -u
 )
 
@@ -113,12 +118,291 @@ from pathlib import Path
 bundle = Path(sys.argv[1])
 content = bundle.read_text()
 model_name_binding = 'v(X,e(Te)?ia(e(Te),r().language):e(n).modelName||e(n).model)'
-product_name = 'v(X,"Pablo1.9.8.2")'
+product_name = 'v(X,"Project Assistant")'
+previous_product_name = 'v(X,"Automotive Project Assistant")'
 
 if content.count(model_name_binding) == 1:
     bundle.write_text(content.replace(model_name_binding, product_name, 1))
+elif content.count(previous_product_name) == 1:
+    bundle.write_text(content.replace(previous_product_name, product_name, 1))
 elif product_name not in content:
     raise SystemExit("Could not find the expected response model-name binding")
+PY
+
+python3 - "$chunks_dir" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+chunks_dir = Path(sys.argv[1])
+old = 'return c(e?.name??t?.name??e?.id,n?.i18n,i,"name")'
+labels = {
+    'tutor-class-1-3': 'Project Assistant (Concise)',
+    'tutor-class-4-5': 'Project Assistant (Plain language)',
+    'tutor-class-6-8': 'Project Assistant (Guided)',
+    'tutor-class-9-12': 'Project Assistant (Technical)',
+    'tutor-undergraduate': 'Project Assistant (Advanced)',
+    'tutor-postgraduate': 'Project Assistant (Expert)',
+}
+matches = []
+patched_matches = []
+
+for bundle in chunks_dir.glob('*.js'):
+    content = bundle.read_text()
+    if old in content:
+        matches.append((bundle, content))
+    elif (
+        'return e?.id?.startsWith("tutor-")?' in content
+        and '"Project Assistant (Technical)"' in content
+    ):
+        patched_matches.append(bundle)
+
+if len(matches) == 1 and matches[0][1].count(old) == 1:
+    bundle, content = matches[0]
+    fallback = old.removeprefix('return ')
+    replacement = (
+        'return e?.id?.startsWith("tutor-")?(' + json.dumps(labels)
+        + '[e.id]??"Project Assistant"):' + fallback
+    )
+    bundle.write_text(content.replace(old, replacement, 1))
+elif not matches and len(patched_matches) == 1:
+    bundle = patched_matches[0]
+    content = bundle.read_text()
+    previous_fallback = '??"Automotive Project Assistant"'
+    if content.count(previous_fallback) == 1:
+        bundle.write_text(content.replace(previous_fallback, '??"Project Assistant"', 1))
+    elif '??"Project Assistant"' not in content:
+        raise SystemExit('Could not update the existing assistant display name')
+elif matches or len(patched_matches) != 1:
+    raise SystemExit('Could not uniquely find the model display-name formatter')
+
+PY
+
+python3 - "$nodes_dir" <<'PY'
+import sys
+from pathlib import Path
+
+nodes_dir = Path(sys.argv[1])
+old = 'opacity-35">Open WebUI</div> <h1'
+new = 'opacity-35">Project Assistant</div> <h1'
+previous = 'opacity-35">Automotive Project Assistant</div> <h1'
+matches = []
+patched_matches = []
+previous_matches = []
+
+for bundle in nodes_dir.glob('*.js'):
+    content = bundle.read_text()
+    if old in content:
+        matches.append((bundle, content))
+    elif new in content:
+        patched_matches.append(bundle)
+    elif previous in content:
+        previous_matches.append((bundle, content))
+
+if len(matches) == 1 and matches[0][1].count(old) == 1:
+    bundle, content = matches[0]
+    bundle.write_text(content.replace(old, new, 1))
+elif not matches and len(previous_matches) == 1:
+    bundle, content = previous_matches[0]
+    bundle.write_text(content.replace(previous, new, 1))
+elif matches or len(patched_matches) != 1:
+    raise SystemExit('Could not uniquely find the welcome-page product label')
+
+PY
+
+python3 - "$nodes_dir" <<'PY'
+import sys
+from pathlib import Path
+
+nodes_dir = Path(sys.argv[1])
+old = (
+    'Run AI on your own terms. Connect any model, extend with code, and protect what matters '
+    'without compromise. Your models, your data, your machine, wherever you open it.'
+)
+new = (
+    'Run AI on your own terms and protect what matters without compromise. Local models, your '
+    'data, your machine, wherever you open it.'
+)
+old_matches = []
+new_matches = []
+
+for bundle in nodes_dir.glob('*.js'):
+    content = bundle.read_text()
+    if old in content:
+        old_matches.append((bundle, content))
+    elif new in content:
+        new_matches.append(bundle)
+
+if len(old_matches) == 1 and old_matches[0][1].count(old) == 1:
+    bundle, content = old_matches[0]
+    bundle.write_text(content.replace(old, new, 1))
+elif old_matches or len(new_matches) != 1:
+    raise SystemExit('Could not uniquely find the welcome-page description')
+
+PY
+
+python3 - "$nodes_dir" <<'PY'
+import sys
+from pathlib import Path
+
+nodes_dir = Path(sys.argv[1])
+old = (
+    '<a class="inline-flex items-center text-sm text-white/60 transition hover:text-white" '
+    'href="https://docs.openwebui.com/" target="_blank" rel="noopener noreferrer">'
+)
+new = (
+    '<a class="hidden" href="https://docs.openwebui.com/" target="_blank" '
+    'rel="noopener noreferrer">'
+)
+old_matches = []
+new_matches = []
+
+for bundle in nodes_dir.glob('*.js'):
+    content = bundle.read_text()
+    if old in content:
+        old_matches.append((bundle, content))
+    elif new in content:
+        new_matches.append(bundle)
+
+if len(old_matches) == 1 and old_matches[0][1].count(old) == 1:
+    bundle, content = old_matches[0]
+    bundle.write_text(content.replace(old, new, 1))
+elif old_matches or len(new_matches) != 1:
+    raise SystemExit('Could not uniquely find the welcome-page documentation link')
+
+PY
+
+assets_dir=/app/build/_app/immutable/assets
+python3 - "$assets_dir" "$patch_fingerprint" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+assets_dir = Path(sys.argv[1])
+patch_fingerprint = sys.argv[2]
+marker = '/* project-assistant-theme */'
+theme_css = '''
+/* project-assistant-theme */
+html.dark,
+html.dark body {
+  background-color: #0f172a !important;
+}
+
+:root {
+  --color-gray-50: #f8fafc;
+  --color-gray-100: #f1f5f9;
+  --color-gray-200: #e2e8f0;
+  --color-gray-300: #cbd5e1;
+  --color-gray-400: #94a3b8;
+  --color-gray-500: #64748b;
+  --color-gray-600: #475569;
+  --color-gray-700: #334155;
+  --color-gray-800: #1e293b;
+  --color-gray-850: #172033;
+  --color-gray-900: #0f172a;
+  --color-gray-950: #020617;
+  --color-blue-50: #eff6ff;
+  --color-blue-100: #dbeafe;
+  --color-blue-200: #bfdbfe;
+  --color-blue-300: #93c5fd;
+  --color-blue-400: #60a5fa;
+  --color-blue-500: #3b6ea5;
+  --color-blue-600: #315d8a;
+  --color-blue-700: #284b70;
+  --color-blue-800: #1e3a5f;
+  --color-blue-900: #172f4a;
+  --color-blue-950: #0d1b2a;
+  --color-slate-300: #cbd5e1;
+  --color-slate-500: #64748b;
+  --radius-xs: 0.125rem;
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.75rem;
+  --radius-3xl: 1rem;
+  --radius-4xl: 1.25rem;
+}
+
+div.relative.h-screen:has(> video.absolute.inset-0.object-cover) {
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+}
+
+div.relative.h-screen:has(> video.absolute.inset-0.object-cover) > video,
+div.relative.h-screen:has(> video.absolute.inset-0.object-cover) > div.absolute.inset-0 {
+  display: none !important;
+}
+
+div.relative.h-screen:has(> video.absolute.inset-0.object-cover) h1 {
+  color: #f8fafc !important;
+}
+
+div.relative.h-screen:has(> video.absolute.inset-0.object-cover) p {
+  color: #cbd5e1 !important;
+}
+
+div.relative.h-screen:has(> video.absolute.inset-0.object-cover) button {
+  border: 1px solid #284b70 !important;
+  border-radius: 0.5rem !important;
+  background-color: #315d8a !important;
+  color: #ffffff !important;
+}
+
+div.w-full.h-dvh.text-white.relative {
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+}
+
+html.dark div.w-full.h-dvh.text-white.relative > div.w-full.h-full.absolute.top-0.left-0 {
+  background-color: #0f172a !important;
+}
+
+div.w-full.h-dvh.text-white.relative form button[type="submit"] {
+  border: 1px solid #284b70 !important;
+  border-radius: 0.5rem !important;
+  background-color: #315d8a !important;
+  color: #ffffff !important;
+}
+
+div.w-full.h-dvh.text-white.relative input::placeholder {
+  color: #94a3b8 !important;
+  opacity: 1;
+}
+'''
+root_selector = '@layer theme{:root,:host{'
+bundles = []
+
+for bundle in assets_dir.glob('*.css'):
+    content = bundle.read_text()
+    if root_selector in content:
+        bundles.append((bundle, content))
+
+if len(bundles) != 1:
+    raise SystemExit('Could not uniquely find the global theme stylesheet')
+
+bundle, content = bundles[0]
+if content.count(marker) > 1:
+    raise SystemExit('Found multiple project-assistant theme blocks')
+if marker in content:
+    content = content[:content.index(marker)]
+bundle.write_text(content + theme_css)
+
+index_html = Path('/app/build/index.html')
+html = index_html.read_text()
+stylesheet_reference = re.compile(
+    r'href="/_app/immutable/assets/' + re.escape(bundle.name) + r'(?:\?[^"]*)?"'
+)
+versioned_reference = (
+    f'href="/_app/immutable/assets/{bundle.name}?project-assistant-theme={patch_fingerprint}"'
+)
+html, reference_count = stylesheet_reference.subn(versioned_reference, html)
+
+if reference_count != 1:
+    raise SystemExit('Could not uniquely version the global theme stylesheet URL')
+
+index_html.write_text(html)
+
 PY
 
 printf '%s\n' "$patch_fingerprint" > "$patch_marker"

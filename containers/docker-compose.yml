@@ -50,7 +50,7 @@ services:
       - host.docker.internal:host-gateway
     environment:
       - ENABLE_OLLAMA_API=false
-      - WEBUI_NAME=Pablo1.9.8.2
+      - WEBUI_NAME=Project Assistant
       - OPENAI_API_KEY=sk-local
       - WEBUI_SECRET_KEY_FILE=/app/backend/data/.webui_secret_key
       - ENABLE_FORWARD_USER_INFO_HEADERS=true

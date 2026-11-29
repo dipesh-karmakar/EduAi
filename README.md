@@ -1,11 +1,11 @@
-# Welcome to the EduAi
+# Project Assistant
 
-This app is a self-hosted, open-source AI tutor designed to answer educational questions for students.
-It runs completely locally on a single mid-range PC (specifically tuned for Ubuntu 24.04 with an NVIDIA RTX 3060 12 GB GPU) without relying on paid cloud AI APIs like ChatGPT or Claude.
+This project presents a professional, self-hosted AI chat interface for project discussions. This is a visual rebrand; the existing model behavior and backend capabilities are unchanged.
+It runs locally without relying on paid cloud AI APIs.
 
 ## Architecture
 
-The tutoring API is assembled from independently configured components in `engine/components`; `engine/pipeline.py` coordinates them. The engine includes up to six recent user/tutor messages (capped at 6,000 characters) and retrieves up to three relevant completed turns from the signed-in user's other saved chats (capped at 3,000 characters) so follow-up questions can use session context. Saved-chat search is lexical, bounded, and read-only; without a forwarded user ID it is skipped. Answer generation allows up to 1,800 output tokens and instructs the tutor to address every requested subpart without adding irrelevant detail. The FastAPI lifespan loads configuration and components at startup and closes their HTTP/database clients during shutdown. Request-stage timings are logged so performance work can target measured bottlenecks instead of adding speculative concurrency to the shared inference server.
+The assistant API is assembled from independently configured components in `engine/components`; `engine/pipeline.py` coordinates them. The engine includes up to six recent conversation messages (capped at 6,000 characters) and retrieves up to three relevant completed turns from the signed-in user's other saved chats (capped at 3,000 characters) so follow-up questions can use session context. Saved-chat search is lexical, bounded, and read-only; without a forwarded user ID it is skipped. Answer generation allows up to 1,800 output tokens and is prompted to address every requested subpart without adding irrelevant detail. The FastAPI lifespan loads configuration and components at startup and closes their HTTP/database clients during shutdown. Request-stage timings are logged so performance work can target measured bottlenecks instead of adding speculative concurrency to the shared inference server.
 
 ## A. Git Setup (Git Wiki – Initial Setup & Daily Synchronization)
 
